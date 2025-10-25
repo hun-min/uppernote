@@ -61,16 +61,26 @@ class _HomeScreenState extends State<HomeScreen> {
     
     final text = _contentController.text;
     final selection = _contentController.selection;
+    final lines = text.split('\n');
     
-    if (text.length >= 3 && selection.start >= 3) {
-      final before = text.substring(selection.start - 3, selection.start);
-      if (before == '[] ') {
-        final newText = text.substring(0, selection.start - 3) + '☐ ' + text.substring(selection.start);
-        _contentController.value = TextEditingValue(
-          text: newText,
-          selection: TextSelection.collapsed(offset: selection.start - 1),
-        );
+    int pos = 0;
+    int lineIdx = 0;
+    for (int i = 0; i < lines.length; i++) {
+      if (pos + lines[i].length >= selection.start) {
+        lineIdx = i;
+        break;
       }
+      pos += lines[i].length + 1;
+    }
+    
+    final line = lines[lineIdx];
+    if (line.trimLeft().startsWith('[] ')) {
+      final indent = line.length - line.trimLeft().length;
+      lines[lineIdx] = ' ' * indent + '☐ ' + line.trimLeft().substring(3);
+      _contentController.value = TextEditingValue(
+        text: lines.join('\n'),
+        selection: TextSelection.collapsed(offset: selection.start - 1),
+      );
     }
   }
 
@@ -89,15 +99,42 @@ class _HomeScreenState extends State<HomeScreen> {
       pos += lines[i].length + 1;
     }
     
-    if (!lines[lineIdx].trimLeft().startsWith('☐') && !lines[lineIdx].trimLeft().startsWith('☑')) {
-      final indent = lines[lineIdx].length - lines[lineIdx].trimLeft().length;
-      lines[lineIdx] = ' ' * indent + '☐ ' + lines[lineIdx].trimLeft();
+    final line = lines[lineIdx];
+    if (!line.trimLeft().startsWith('☐') && !line.trimLeft().startsWith('☑')) {
+      final indent = line.length - line.trimLeft().length;
+      lines[lineIdx] = ' ' * indent + '[] ';
     }
     
     _contentController.value = TextEditingValue(
       text: lines.join('\n'),
-      selection: TextSelection.collapsed(offset: selection.start + 2),
+      selection: TextSelection.collapsed(offset: pos + lines[lineIdx].length),
     );
+  }
+
+  void _handleCheckboxTap(Offset position) {
+    final lineHeight = 16 * 1.5;
+    final lineIndex = (position.dy) ~/ lineHeight;
+    final lines = _contentController.text.split('\n');
+    
+    if (lineIndex >= 0 && lineIndex < lines.length) {
+      final line = lines[lineIndex];
+      
+      if (line.trimLeft().startsWith('☐')) {
+        final indent = line.length - line.trimLeft().length;
+        lines[lineIndex] = ' ' * indent + '☑' + line.trimLeft().substring(1);
+        _contentController.value = TextEditingValue(
+          text: lines.join('\n'),
+          selection: _contentController.selection,
+        );
+      } else if (line.trimLeft().startsWith('☑')) {
+        final indent = line.length - line.trimLeft().length;
+        lines[lineIndex] = ' ' * indent + '☐' + line.trimLeft().substring(1);
+        _contentController.value = TextEditingValue(
+          text: lines.join('\n'),
+          selection: _contentController.selection,
+        );
+      }
+    }
   }
 
   void _toggleCheckbox() {
@@ -116,18 +153,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     
     final line = lines[lineIdx];
-    String newLine;
+    final trimmed = line.trimLeft();
     
-    if (line.contains('☐')) {
-      newLine = line.replaceFirst('☐', '☑');
-    } else if (line.contains('☑')) {
-      newLine = line.replaceFirst('☑', '☐');
-    } else {
-      final indent = line.length - line.trimLeft().length;
-      newLine = ' ' * indent + '☐ ' + line.trimLeft();
+    if (trimmed.startsWith('☐')) {
+      final indent = line.length - trimmed.length;
+      lines[lineIdx] = ' ' * indent + '☑' + trimmed.substring(1);
+    } else if (trimmed.startsWith('☑')) {
+      final indent = line.length - trimmed.length;
+      lines[lineIdx] = ' ' * indent + '☐' + trimmed.substring(1);
     }
-    
-    lines[lineIdx] = newLine;
     
     _contentController.value = TextEditingValue(
       text: lines.join('\n'),
@@ -392,6 +426,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: hourController,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
+                    maxLength: 2,
+                    decoration: const InputDecoration(counterText: ''),
                     onSubmitted: (_) => _submitEstimatedTime(hourController, minController, secController),
                   ),
                 ),
@@ -402,6 +438,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: minController,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
+                    maxLength: 2,
+                    decoration: const InputDecoration(counterText: ''),
                     onSubmitted: (_) => _submitEstimatedTime(hourController, minController, secController),
                   ),
                 ),
@@ -412,6 +450,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: secController,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
+                    maxLength: 2,
+                    decoration: const InputDecoration(counterText: ''),
                     autofocus: true,
                     onSubmitted: (_) => _submitEstimatedTime(hourController, minController, secController),
                   ),
@@ -445,15 +485,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final hours = int.tryParse(h.text) ?? 0;
     final minutes = int.tryParse(m.text) ?? 0;
     final seconds = int.tryParse(s.text) ?? 0;
+    if (hours == 0 && minutes == 0 && seconds == 0) {
+      return;
+    }
     Navigator.pop(context, {'hours': hours, 'minutes': minutes, 'seconds': seconds});
   }
 
-  String _formatTime(int seconds) {
+  String _formatTime(int seconds, {bool hideSeconds = false}) {
+    if (seconds == 0) return '0s';
     final h = seconds ~/ 3600;
     final m = (seconds % 3600) ~/ 60;
     final s = seconds % 60;
-    if (h > 0) return '${h}h ${m}m ${s}s';
-    if (m > 0) return '${m}m ${s}s';
+    if (h > 0) return hideSeconds && s == 0 ? '${h}h ${m}m' : '${h}h ${m}m ${s}s';
+    if (m > 0) return hideSeconds && s == 0 ? '${m}m' : '${m}m ${s}s';
     return '${s}s';
   }
 
@@ -474,13 +518,23 @@ class _HomeScreenState extends State<HomeScreen> {
             Container(
               height: 16 * 1.5,
               alignment: Alignment.centerRight,
-              child: Text(
-                '${_formatTime(actual)}/${_formatTime(data['estimated'])}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isRunning ? Colors.blue : Colors.grey[600],
-                  fontWeight: isRunning ? FontWeight.bold : FontWeight.normal,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '목표: ${_formatTime(data['estimated'], hideSeconds: true)}',
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '실행: ${_formatTime(actual)}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isRunning ? Colors.blue : Colors.grey[600],
+                      fontWeight: isRunning ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -553,9 +607,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               onPressed: () => setState(() => _showDrawer = !_showDrawer),
                             ),
                             Expanded(
-                              child: Text(
-                                _selectedNote?.title ?? '',
-                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                              child: Center(
+                                child: Text(
+                                  _selectedNote?.title ?? '',
+                                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ),
                             IconButton(
@@ -586,9 +642,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 focusNode: _focusNode,
                                 decoration: const InputDecoration(
                                   border: InputBorder.none,
-                                  contentPadding: EdgeInsets.all(16),
+                                  contentPadding: EdgeInsets.only(left: 60, top: 16, right: 16, bottom: 16),
                                 ),
-                                style: const TextStyle(fontSize: 16),
+                                style: const TextStyle(fontSize: 16, color: Colors.black),
                                 maxLines: null,
                                 expands: true,
                                 textAlignVertical: TextAlignVertical.top,
@@ -596,6 +652,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                 onChanged: (text) {
                                   setState(() {});
                                 },
+                              ),
+                            ),
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: 60,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTapDown: (details) => _handleCheckboxTap(details.localPosition),
+                                  child: Container(color: Colors.transparent),
+                                ),
                               ),
                             ),
                             Positioned(
@@ -625,6 +695,16 @@ class _HomeScreenState extends State<HomeScreen> {
                               IconButton(icon: const Icon(Icons.format_indent_decrease, size: 20), onPressed: _outdent, tooltip: '내어쓰기'),
                               IconButton(icon: const Icon(Icons.calendar_today, size: 20), onPressed: _insertDate, tooltip: '날짜'),
                               const Spacer(),
+                              IconButton(
+                                icon: const Icon(Icons.timer_outlined, size: 20),
+                                onPressed: _setEstimatedTime,
+                                tooltip: '목표 시간 설정',
+                              ),
+                              IconButton(
+                                icon: Icon(_runningTaskId != null ? Icons.stop : Icons.play_arrow, size: 20),
+                                onPressed: _runningTaskId != null ? _stopTimer : _startTimer,
+                                tooltip: _runningTaskId != null ? '정지' : '시작',
+                              ),
                             ],
                           ),
                         ),

@@ -30,11 +30,13 @@ class _CalendarViewState extends State<CalendarView> {
   }
 
   Widget _buildTimeline(Map<String, Map<String, dynamic>> tasksByDate) {
-    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate!);
+    final dateStr = _selectedDate != null 
+        ? DateFormat('yyyy-MM-dd').format(_selectedDate!) 
+        : DateFormat('yyyy-MM-dd').format(DateTime(_year, _month, _day));
     final dayData = tasksByDate[dateStr];
     
     if (dayData == null) {
-      return const Center(child: Text('할 일이 없습니다'));
+      return Center(child: Text('$dateStr에 할 일이 없습니다'));
     }
     
     return ListView(
@@ -89,50 +91,7 @@ class _CalendarViewState extends State<CalendarView> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    controller: TextEditingController(text: _year.toString()),
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(labelText: '년', isDense: true),
-                    onChanged: (v) => setState(() => _year = int.tryParse(v) ?? _year),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 80,
-                  child: TextField(
-                    controller: TextEditingController(text: _month.toString().padLeft(2, '0')),
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(labelText: '월', isDense: true),
-                    onChanged: (v) {
-                      final m = int.tryParse(v);
-                      if (m != null && m >= 1 && m <= 12) setState(() => _month = m);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 80,
-                  child: TextField(
-                    controller: TextEditingController(text: _day.toString().padLeft(2, '0')),
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(labelText: '일', isDense: true),
-                    onChanged: (v) {
-                      final d = int.tryParse(v);
-                      if (d != null && d >= 1 && d <= 31) setState(() => _day = d);
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+
             Row(
               children: ['월', '화', '수', '목', '금', '토', '일']
                   .map((d) => Expanded(child: Center(child: Text(d, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))))
@@ -182,9 +141,7 @@ class _CalendarViewState extends State<CalendarView> {
             ),
             const Divider(),
             Expanded(
-              child: _selectedDate == null
-                  ? const Center(child: Text('날짜를 선택하세요'))
-                  : _buildTimeline(tasksByDate),
+              child: _buildTimeline(tasksByDate),
             ),
           ],
         ),
